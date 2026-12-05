@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>실습생 출석</title>
+<style>
+body{font-family:sans-serif;max-width:440px;margin:0 auto;padding:20px 16px;background:#f6f7f9;color:#1c2430}
+input[type=text]{width:100%;box-sizing:border-box;padding:14px;margin:6px 0;font-size:16px;border:1px solid #bbb;border-radius:8px}
+button{width:100%;padding:16px;font-size:18px;border:0;border-radius:8px;background:#1d5fa8;color:#fff}
+button:disabled{opacity:.5}.box{background:#fff;padding:14px;border-radius:8px;font-size:14px;line-height:1.6;margin:12px 0}
+#result{font-size:18px;font-weight:bold;text-align:center}
+</style></head><body>
+<h2>실습생 출석 확인</h2>
+<div class="box"><b>개인정보 수집·이용 동의</b><br>
+목적: 임상실습 출결 관리 및 학교 회신<br>
+항목: 이름, 학교, 출석 시각, 위치 확인 결과(범위 안/밖), 휴대폰 식별용 임의번호, 비고<br>
+위치 좌표는 범위 확인에만 쓰고 저장하지 않습니다.<br>
+보관: 실습 종료 및 학교 회신 완료 후 삭제<br>
+저장 위치: 담당자의 구글 시트<br>
+동의하지 않으면 담당 선생님께 말씀해 주세요. 수기로 출석을 확인합니다.<br>
+<label><input type="checkbox" id="agree"> 위 내용에 동의합니다</label></div>
+<input type="text" id="name" placeholder="이름">
+<input type="text" id="note" placeholder="비고 (위치 오류 등, 선택)" maxlength="100">
+<button id="btn">출근 확인</button>
+<p id="result"></p>
+<script>
+const API = 'https://script.google.com/macros/s/AKfycbz5Yrwgy7WgNIzoK1vrJKKUuGRALKszKTQa3xznXJiIyUCSUcR1xnH_3pCoKuP8g00QQw/exec';
+const $ = id => document.getElementById(id);
+function load(k){try{return localStorage.getItem(k)}catch(e){return null}}
+function save(k,v){try{localStorage.setItem(k,v);return true}catch(e){return false}}
+$('name').value = load('name') || '';
+$('agree').checked = load('agree') === 'Y';
+function locate(){
+  return new Promise(res=>{
+    if(!navigator.geolocation) return res(null);
+    const t=setTimeout(()=>res(null),12000);
+    navigator.geolocation.getCurrentPosition(
+      p=>{clearTimeout(t);res(p.coords)},
+      ()=>{clearTimeout(t);res(null)},
+      {enableHighAccuracy:true,timeout:10000,maximumAge:0});
+  });
+}
+$('btn').onclick = async () => {
+  const name=$('name').value.trim(), out=$('result');
+  if(!$('agree').checked) return out.textContent='동의에 체크해 주세요.';
+  if(!name) return out.textContent='이름을 입력해 주세요.';
+  let device=load('device');
+  if(!device){device=Date.now().toString(36)+Math.random().toString(36).slice(2,10);
+    if(!save('device',device)) return out.textContent='일반 브라우저(크롬/사파리)로 열어 주세요.';}
+  $('btn').disabled=true; out.textContent='확인 중...';
+  const pos=await locate();
+  try{
+    const r=await fetch(API,{method:'POST',body:JSON.stringify({
+      key:new URLSearchParams(location.search).get('key'),name,device,consent:true,
+      note:$('note').value,lat:pos?pos.latitude:null,lng:pos?pos.longitude:null})});
+    const j=await r.json();
+    out.textContent=j.msg;
+    if(j.ok){save('name',name);save('agree','Y')}
+  }catch(e){out.textContent='전송 실패. 화면을 캡처하고 담당 선생님께 알려주세요.'}
+  $('btn').disabled=false;
+};
+</script></body></html>
